@@ -1,0 +1,10 @@
+{
+  "rewrites": [
+    { "source": "/admin", "destination": "/admin.html" }
+  ],
+  "functions": {
+    "api/analyze.js": {
+      "maxDuration": 30
+    }
+  }
+}

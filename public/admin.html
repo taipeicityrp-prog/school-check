@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>課室日誌管理後台 | AI 巡查與評分</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --ai-accent: #7c3aed;
+      --ai-hover: #6d28d9;
+      --good-bg: #dcfce7;
+      --good-text: #15803d;
+      --avg-bg: #fef3c7;
+      --avg-text: #b45309;
+      --bad-bg: #fee2e2;
+      --bad-text: #b91c1c;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang HK", "Microsoft JhengHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    header {
+      background: #1e1b4b;
+      color: #fff;
+      padding: 14px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.18);
+    }
+
+    .brand h1 { font-size: 1.15rem; font-weight: 700; letter-spacing: 0.5px; }
+    .brand p { font-size: 0.78rem; color: #c7d2fe; }
+
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+    select, button, input[type="date"], input[type="text"], input[type="password"], textarea, .btn-link {
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      font-size: 0.9rem;
+      font-family: inherit;
+      text-decoration: none;
+    }
+
+    header select { background: #312e81; color: #fff; border-color: #4338ca; cursor: pointer; }
+
+    .btn {
+      cursor: pointer;
+      font-weight: 600;
+      border: none;
+      transition: background 0.15s, transform 0.1s;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-ai { background: var(--ai-accent); color: #fff; }
+    .btn-ai:hover { background: var(--ai-hover); }
+    .btn-secondary { background: #334155; color: #fff; }
+    .btn-secondary:hover { background: #475569; }
+    .btn-outline { background: #fff; color: var(--text); border: 1px solid var(--border); }
+    .btn-outline:hover { background: #f8fafc; }
+    .btn-ghost { background: #312e81; color: #e0e7ff; border: 1px solid #4338ca; }
+    .btn-ghost:hover { background: #3730a3; color: #fff; }
+
+    .container { max-width: 1280px; margin: 20px auto; padding: 0 16px 48px; }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .kpi-card {
+      background: var(--surface);
+      padding: 14px 16px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+    }
+    .kpi-label { font-size: 0.78rem; color: var(--muted); font-weight: 600; }
+    .kpi-value { font-size: 1.5rem; font-weight: 800; margin: 2px 0; }
+    .kpi-sub { font-size: 0.76rem; color: var(--muted); }
+
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+    .tab {
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      color: var(--muted);
+    }
+    .tab.active { background: var(--ai-accent); color: #fff; border-color: var(--ai-accent); }
+
+    .class-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+      gap: 16px;
+    }
+    .class-card {
+      background: var(--surface);
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .class-card.alert-border { border-left: 4px solid #dc2626; }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+    }
+    .class-title { font-size: 1.25rem; font-weight: 800; }
+    .form-tag {
+      font-size: 0.75rem;
+      background: #e2e8f0;
+      color: #334155;
+      padding: 2px 8px;
+      border-radius: 6px;
+      margin-left: 6px;
+      vertical-align: middle;
+    }
+    .score-pill {
+      font-weight: 700;
+      font-size: 0.86rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+    .score-high { background: var(--good-bg); color: var(--good-text); }
+    .score-mid { background: var(--avg-bg); color: var(--avg-text); }
+    .score-low { background: var(--bad-bg); color: var(--bad-text); }
+
+    .meta-row {
+      font-size: 0.82rem;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .missing-date { color: #dc2626; font-weight: 600; }
+
+    .item-list { display: flex; flex-direction: column; gap: 5px; }
+    .item-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.88rem;
+      padding: 3px 0;
+    }
+    .badge {
+      font-size: 0.76rem;
+      font-weight: 700;
+      padding: 2px 10px;
+      border-radius: 6px;
+      min-width: 72px;
+      text-align: center;
+    }
+    .badge-Good { background: var(--good-bg); color: var(--good-text); }
+    .badge-Average { background: var(--avg-bg); color: var(--avg-text); }
+    .badge-Bad { background: var(--bad-bg); color: var(--bad-text); }
+
+    .ai-comment-preview {
+      background: #f5f3ff;
+      border: 1px solid #ddd6fe;
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 0.82rem;
+      color: #3b0764;
+    }
+
+    .card-actions {
+      display: grid;
+      grid-template-columns: 1.25fr 1fr;
+      gap: 8px;
+      margin-top: auto;
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.72);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+      padding: 12px;
+      overflow-y: auto;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface);
+      width: 100%;
+      max-width: 500px;
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 20px 35px rgba(0,0,0,0.25);
+      max-height: 94vh;
+      overflow-y: auto;
+    }
+    .modal h2 { font-size: 1.15rem; margin-bottom: 12px; }
+    .form-group { margin-bottom: 12px; }
+    .form-group label { display: block; font-size: 0.84rem; font-weight: 600; margin-bottom: 6px; }
+    .rating-group { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .rating-btn {
+      padding: 8px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #f8fafc;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .rating-btn.selected-Good { background: var(--good-bg); color: var(--good-text); border-color: #16a34a; }
+    .rating-btn.selected-Average { background: var(--avg-bg); color: var(--avg-text); border-color: #d97706; }
+    .rating-btn.selected-Bad { background: var(--bad-bg); color: var(--bad-text); border-color: #dc2626; }
+
+    .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+    .loader { text-align: center; padding: 60px 20px; color: var(--muted); font-weight: 600; }
+
+    /* Camera UI */
+    .guide-banner {
+      background: #f5f3ff;
+      border: 1px solid #ddd6fe;
+      color: #4c1d95;
+      padding: 10px 12px;
+      border-radius: 10px;
+      margin-bottom: 12px;
+      font-size: 0.86rem;
+    }
+    .video-box {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      background: #0f172a;
+      border-radius: 12px;
+      overflow: hidden;
+      margin-bottom: 10px;
+    }
+    .video-box video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .camera-fallback-msg {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 20px;
+      color: #e2e8f0;
+      font-size: 0.88rem;
+    }
+    .capture-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .thumb-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .thumb-card {
+      position: relative;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      aspect-ratio: 4 / 3;
+      background: #f8fafc;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--muted);
+      font-size: 0.8rem;
+      text-align: center;
+      padding: 6px;
+    }
+    .thumb-card img { width: 100%; height: 100%; object-fit: cover; }
+    .thumb-del {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      background: rgba(15, 23, 42, 0.75);
+      color: #fff;
+      border: none;
+      border-radius: 999px;
+      width: 24px;
+      height: 24px;
+      font-size: 0.78rem;
+      cursor: pointer;
+    }
+    .summary-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      margin-bottom: 8px;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <h1>課室日誌管理後台 (Admin)</h1>
+    <p>AI 視覺巡查、分數調整與自動學習校準面板</p>
+  </div>
+  <div class="controls">
+    <select id="sessionSelect" onchange="loadSessionData(this.value)"></select>
+    <button class="btn btn-ai" onclick="openAiScanner(0)">📷 AI 拍照巡查</button>
+    <button class="btn btn-secondary" onclick="openNewSessionModal()">+ 新增日期場次</button>
+    <button class="btn btn-ghost" onclick="exportCsv()">📥 匯出 CSV</button>
+    <button class="btn btn-primary" onclick="loadSessionData(document.getElementById('sessionSelect').value)">重新整理</button>
+    <a href="/" class="btn btn-ghost btn-link">📊 查看綜合面板</a>
+  </div>
+</header>
+
+<div class="container">
+  <div id="loadingState" class="loader">正在載入管理後台數據...</div>
+
+  <div id="appContent" style="display:none;">
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">全校平均總分</div>
+        <div class="kpi-value" id="kpiMean">-</div>
+        <div class="kpi-sub" id="kpiGoodRate">整體良好率：-</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">已完成 AI 評語班別</div>
+        <div class="kpi-value" id="kpiCommentCount" style="color:#6d28d9;">-</div>
+        <div class="kpi-sub">儲存後即時同步至綜合面板</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">需重點跟進班別 (≥2 項欠佳)</div>
+        <div class="kpi-value" id="kpiAlertCount" style="color:#b91c1c;">-</div>
+        <div class="kpi-sub" id="kpiAlertClasses">-</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">未填寫日誌日期</div>
+        <div class="kpi-value" id="kpiMissingDate" style="color:#b45309;">-</div>
+        <div class="kpi-sub" id="kpiMissingClasses">-</div>
+      </div>
+    </div>
+
+    <div class="filter-bar">
+      <div class="tabs" id="formTabs">
+        <button class="tab active" onclick="setFormFilter('ALL', this)">全部年級</button>
+        <button class="tab" onclick="setFormFilter('中一', this)">中一 (Form 1)</button>
+        <button class="tab" onclick="setFormFilter('中二', this)">中二 (Form 2)</button>
+        <button class="tab" onclick="setFormFilter('中三', this)">中三 (Form 3)</button>
+      </div>
+      <label style="font-size:0.86rem; font-weight:600; cursor:pointer; display:flex; align-items:center; gap:6px;">
+        <input type="checkbox" id="onlyIssuesToggle" onchange="renderCards()" />
+        只顯示有「欠佳 (Bad)」項目的班別
+      </label>
+    </div>
+
+    <div class="class-grid" id="classGrid"></div>
+  </div>
+</div>
+
+<!-- 0. 管理員 PIN 碼驗證視窗 -->
+<div class="modal-backdrop" id="pinModal">
+  <div class="modal" style="max-width:380px;">
+    <h2>🔒 管理後台驗證</h2>
+    <p style="font-size:0.86rem; color:var(--muted); margin-bottom:12px;">
+      請輸入學校管理員 PIN 碼以解鎖巡查與修改功能。
+    </p>
+    <div class="form-group">
+      <input type="password" id="pinInput" placeholder="輸入管理員 PIN 碼" style="width:100%;" onkeydown="if(event.key==='Enter') submitPin()" />
+    </div>
+    <div id="pinErrorMsg" style="color:#dc2626; font-size:0.82rem; margin-bottom:8px; display:none;"></div>
+    <div class="modal-actions">
+      <a href="/" class="btn btn-outline btn-link">返回綜合面板</a>
+      <button type="button" class="btn btn-primary" id="pinSubmitBtn" onclick="submitPin()">確認解鎖</button>
+    </div>
+  </div>
+</div>
+
+<!-- 1. Gemini AI 視覺巡查視窗 -->
+<div class="modal-backdrop" id="aiScannerModal">
+  <div class="modal">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+      <h2 style="margin:0;">📷 AI 課室實景分析</h2>
+      <select id="scannerClassSelect" onchange="switchScannerClass(this.value)" style="padding:5px 10px;"></select>
+    </div>
+
+    <div id="hfCaptureView">
+      <div class="guide-banner">
+        <strong>建議拍攝 1～2 張課室照片（最多 2 張）：</strong>
+        第 1 張拍「講台、白板與白板筆槽」；第 2 張拍「學生桌椅行距與垃圾桶」，AI 會結合過往教師校準紀錄進行評分。
+      </div>
+
+      <div class="video-box" id="liveVideoBox">
+        <video id="cameraVideo" autoplay playsinline muted></video>
+        <div class="camera-fallback-msg" id="cameraFallbackMsg">
+          無法存取即時鏡頭，請點擊下方「手機相機 / 相簿」按鈕拍照。
+        </div>
+      </div>
+
+      <div class="capture-actions">
+        <button type="button" class="btn btn-secondary" id="snapVideoBtn" onclick="captureFromLiveVideo()">
+          📸 擷取目前畫面
+        </button>
+        <label class="btn btn-outline" style="margin:0; cursor:pointer;">
+          📱 手機相機 / 相簿
+          <input type="file" id="nativeCameraInput" accept="image/*" capture="environment" style="display:none;" onchange="handleNativeFileSelect(event)" />
+        </label>
+      </div>
+
+      <div class="thumb-grid" id="thumbGrid"></div>
+
+      <button type="button" class="btn btn-ai" id="analyzeHfBtn" style="width:100%; padding:12px; font-size:0.95rem;" onclick="runAiAnalysis()" disabled>
+        請先拍攝至少 1 張課室照片
+      </button>
+    </div>
+
+    <div id="hfResultView" style="display:none;">
+      <div class="form-group">
+        <label for="aiReviewComment" id="aiModelLabel">🤖 AI 巡查評語（微調後儲存會自動更新 AI 學習校準基準）</label>
+        <textarea id="aiReviewComment" rows="2" style="width:100%; resize:vertical;"></textarea>
+      </div>
+
+      <div class="form-group">
+        <label for="aiReviewDate">課室日誌對上一次使用日期（已自動填入今日）</label>
+        <input type="date" id="aiReviewDate" style="width:100%;" />
+      </div>
+
+      <div id="aiSummaryContainer"></div>
+
+      <div style="display:grid; grid-template-columns:1fr 1.6fr; gap:8px; margin-top:12px;">
+        <button type="button" class="btn btn-outline" onclick="backToCaptureView()">重新拍攝</button>
+        <button type="button" class="btn btn-primary" id="aiSaveBtn" onclick="saveAiScanResult()">確認並儲存至資料庫</button>
+      </div>
+    </div>
+
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline" onclick="closeAiScanner()">關閉視窗</button>
+    </div>
+  </div>
+</div>
+
+<!-- 2. 手動修改分數與 AI 評語視窗 -->
+<div class="modal-backdrop" id="editModal">
+  <div class="modal">
+    <h2 id="modalTitle">修改班別分數與評語</h2>
+    <div class="form-group">
+      <label for="modalLastUsed">課室日誌對上一次使用日期</label>
+      <input type="date" id="modalLastUsed" style="width:100%;" />
+    </div>
+    <div id="modalItemsContainer"></div>
+    <div class="form-group">
+      <label for="modalAiComment">🤖 AI / 巡查評語（顯示於綜合面板）</label>
+      <textarea id="modalAiComment" rows="2" placeholder="輸入或修改該班課室評語..." style="width:100%; resize:vertical;"></textarea>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-outline" onclick="closeModal('editModal')">取消</button>
+      <button class="btn btn-primary" id="saveBtn" onclick="saveClassUpdate()">儲存至資料庫</button>
+    </div>
+  </div>
+</div>
+
+<!-- 3. 新增日期場次視窗 -->
+<div class="modal-backdrop" id="newSessionModal">
+  <div class="modal">
+    <h2>新增課室日誌巡查場次</h2>
+    <div class="form-group">
+      <label for="newSessionInput">場次名稱（建議格式：課室日誌紀錄_DD_MM_YYYY）</label>
+      <input type="text" id="newSessionInput" style="width:100%;" />
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-outline" onclick="closeModal('newSessionModal')">取消</button>
+      <button class="btn btn-primary" id="createSessionBtn" onclick="submitNewSession()">建立場次</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const ITEM_ORDER = ['垃圾', '白板筆', '行距', '擦白板', '教師枱整潔'];
+
+  let currentData = [];
+  let currentSession = '';
+  let activeForm = 'ALL';
+  let editingRecord = null;
+  let editingDraft = {};
+
+  let cameraStream = null;
+  let scannerRecord = null;
+  let capturedPhotos = [];
+  let aiInitialRatings = null; // 暫存 AI 初判結果，儲存時自動傳送給後端比對學習
+  let scanDraft = {};
+
+  let adminPin = localStorage.getItem('CLASSROOM_ADMIN_PIN') || '';
+
+  function getAuthHeaders() {
+    return {
+      'Content-Type': 'application/json',
+      'x-admin-pin': adminPin
+    };
+  }
+
+  async function initAdminPage() {
+    try {
+      const res = await fetch('/api/sessions');
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || '無法讀取場次列表');
+
+      if (data.pinRequired) {
+        const valid = await checkSavedPin();
+        if (!valid) {
+          document.getElementById('pinModal').classList.add('open');
+          document.getElementById('pinInput').focus();
+          return;
+        }
+      }
+
+      const sel = document.getElementById('sessionSelect');
+      const sessions = data.sessions || [];
+      sel.innerHTML = sessions.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
+      if (sessions.length > 0) {
+        await loadSessionData(sessions[0]);
+      }
+    } catch (err) {
+      handleError(err);
+    }
+  }
+
+  async function checkSavedPin() {
+    if (!adminPin) return false;
+    try {
+      const res = await fetch('/api/sessions', {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ action: 'verify_pin' })
+      });
+      return res.ok;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  async function submitPin() {
+    const input = document.getElementById('pinInput');
+    const errBox = document.getElementById('pinErrorMsg');
+    const btn = document.getElementById('pinSubmitBtn');
+    const candidate = input.value.trim();
+    if (!candidate) return;
+
+    btn.disabled = true;
+    btn.textContent = '驗證中...';
+    errBox.style.display = 'none';
+    adminPin = candidate;
+
+    const ok = await checkSavedPin();
+    btn.disabled = false;
+    btn.textContent = '確認解鎖';
+
+    if (ok) {
+      localStorage.setItem('CLASSROOM_ADMIN_PIN', adminPin);
+      closeModal('pinModal');
+      await initAdminPage();
+    } else {
+      adminPin = '';
+      localStorage.removeItem('CLASSROOM_ADMIN_PIN');
+      errBox.textContent = 'PIN 碼不正確，請重新輸入';
+      errBox.style.display = 'block';
+    }
+  }
+
+  async function loadSessionData(sessionName) {
+    const loader = document.getElementById('loadingState');
+    const content = document.getElementById('appContent');
+    loader.style.display = 'block';
+    content.style.display = 'none';
+
+    try {
+      const url = sessionName
+        ? `/api/records?session=${encodeURIComponent(sessionName)}`
+        : '/api/records';
+      const res = await fetch(url);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || '載入數據失敗');
+
+      currentSession = data

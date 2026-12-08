@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>課室日誌綜合面板 | 各班狀況與 AI 評語</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --good-bg: #dcfce7;
+      --good-text: #15803d;
+      --avg-bg: #fef3c7;
+      --avg-text: #b45309;
+      --bad-bg: #fee2e2;
+      --bad-text: #b91c1c;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang HK", "Microsoft JhengHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    header {
+      background: #0f172a;
+      color: #fff;
+      padding: 14px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.14);
+    }
+
+    .brand h1 { font-size: 1.15rem; font-weight: 700; letter-spacing: 0.5px; }
+    .brand p { font-size: 0.78rem; color: #94a3b8; }
+
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+    select, button, .btn-link {
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      font-size: 0.9rem;
+      font-family: inherit;
+      text-decoration: none;
+    }
+
+    header select { background: #1e293b; color: #fff; border-color: #334155; cursor: pointer; }
+
+    .btn {
+      cursor: pointer;
+      font-weight: 600;
+      border: none;
+      transition: background 0.15s, transform 0.1s;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.65; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-ghost { background: #1e293b; color: #cbd5e1; border: 1px solid #334155; }
+    .btn-ghost:hover { background: #334155; color: #fff; }
+
+    .container { max-width: 1280px; margin: 20px auto; padding: 0 16px 48px; }
+
+    /* KPI Row */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .kpi-card {
+      background: var(--surface);
+      padding: 16px 18px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    }
+    .kpi-label { font-size: 0.8rem; color: var(--muted); font-weight: 600; }
+    .kpi-value { font-size: 1.7rem; font-weight: 800; margin: 4px 0; }
+    .kpi-sub { font-size: 0.78rem; color: var(--muted); }
+
+    /* Charts Row */
+    .charts-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 18px;
+      margin-bottom: 22px;
+    }
+    .chart-card {
+      background: var(--surface);
+      padding: 18px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      height: 300px;
+      display: flex;
+      flex-direction: column;
+    }
+    .chart-card h3 { font-size: 0.95rem; margin-bottom: 10px; }
+    .chart-wrap { position: relative; flex: 1; min-height: 0; }
+
+    /* Filter Bar */
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+    .tab {
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      color: var(--muted);
+    }
+    .tab.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+
+    .toggles { display: flex; flex-wrap: wrap; gap: 14px; }
+    .toggle-label {
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Class Cards */
+    .class-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+      gap: 16px;
+    }
+    .class-card {
+      background: var(--surface);
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: box-shadow 0.15s, border-color 0.15s;
+    }
+    .class-card:hover {
+      border-color: #94a3b8;
+      box-shadow: 0 6px 16px rgba(15, 23, 42, 0.07);
+    }
+    .class-card.alert-border { border-left: 4px solid #dc2626; }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+    }
+    .class-title { font-size: 1.25rem; font-weight: 800; }
+    .form-tag {
+      font-size: 0.75rem;
+      background: #e2e8f0;
+      color: #334155;
+      padding: 2px 8px;
+      border-radius: 6px;
+      margin-left: 6px;
+      vertical-align: middle;
+    }
+    .score-pill {
+      font-weight: 700;
+      font-size: 0.86rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+    .score-high { background: var(--good-bg); color: var(--good-text); }
+    .score-mid { background: var(--avg-bg); color: var(--avg-text); }
+    .score-low { background: var(--bad-bg); color: var(--bad-text); }
+
+    .meta-row {
+      font-size: 0.82rem;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .missing-date { color: #dc2626; font-weight: 600; }
+
+    .item-list { display: flex; flex-direction: column; gap: 5px; }
+    .item-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.88rem;
+      padding: 3px 0;
+    }
+    .badge {
+      font-size: 0.76rem;
+      font-weight: 700;
+      padding: 2px 10px;
+      border-radius: 6px;
+      min-width: 72px;
+      text-align: center;
+    }
+    .badge-Good { background: var(--good-bg); color: var(--good-text); }
+    .badge-Average { background: var(--avg-bg); color: var(--avg-text); }
+    .badge-Bad { background: var(--bad-bg); color: var(--bad-text); }
+
+    /* AI Comment Box */
+    .ai-comment-box {
+      margin-top: auto;
+      background: #f5f3ff;
+      border: 1px solid #ddd6fe;
+      border-radius: 8px;
+      padding: 9px 11px;
+      font-size: 0.83rem;
+      color: #3b0764;
+      line-height: 1.45;
+    }
+    .ai-comment-box .ai-tag {
+      display: inline-block;
+      font-weight: 700;
+      color: #6d28d9;
+      margin-bottom: 2px;
+    }
+    .ai-comment-empty {
+      margin-top: auto;
+      background: #f8fafc;
+      border: 1px dashed #cbd5e1;
+      border-radius: 8px;
+      padding: 8px 11px;
+      font-size: 0.8rem;
+      color: #94a3b8;
+      text-align: center;
+    }
+
+    .loader { text-align: center; padding: 60px 20px; color: var(--muted); font-weight: 600; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <h1>課室日誌綜合面板</h1>
+    <p>各班課室常規狀況 &amp; AI 巡查評語總覽</p>
+  </div>
+  <div class="controls">
+    <select id="sessionSelect" onchange="loadSessionData(this.value)"></select>
+    <button class="btn btn-primary" onclick="loadSessionData(document.getElementById('sessionSelect').value)">重新整理</button>
+    <button class="btn btn-ghost" onclick="exportCsv()">📥 匯出 CSV</button>
+    <a href="/admin" class="btn btn-ghost btn-link">⚙️ 巡查管理後台</a>
+  </div>
+</header>
+
+<div class="container">
+  <div id="loadingState" class="loader">正在載入各班課室日誌與 AI 評語數據...</div>
+
+  <div id="appContent" style="display:none;">
+    <!-- KPI Cards -->
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">全校平均總分 (滿分 15 分)</div>
+        <div class="kpi-value" id="kpiMean">-</div>
+        <div class="kpi-sub" id="kpiMedian">中位數：-</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">整體良好率 (Good %)</div>
+        <div class="kpi-value" id="kpiGoodRate" style="color:#15803d;">-</div>
+        <div class="kpi-sub" id="kpiCounts">-</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">需重點跟進班別 (≥2 項欠佳)</div>
+        <div class="kpi-value" id="kpiAlertCount" style="color:#b91c1c;">-</div>
+        <div class="kpi-sub" id="kpiAlertClasses">-</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">日誌未填寫使用日期</div>
+        <div class="kpi-value" id="kpiMissingDate" style="color:#b45309;">-</div>
+        <div class="kpi-sub" id="kpiMissingClasses">-</div>
+      </div>
+    </div>
+
+    <!-- Charts -->
+    <div class="charts-grid">
+      <div class="chart-card">
+        <h3>各班級課室常規總分排行</h3>
+        <div class="chart-wrap"><canvas id="classScoreChart"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <h3>五大檢查項目評級分布</h3>
+        <div class="chart-wrap"><canvas id="itemBreakdownChart"></canvas></div>
+      </div>
+    </div>
+
+    <!-- Filters -->
+    <div class="filter-bar">
+      <div class="tabs" id="formTabs">
+        <button class="tab active" onclick="setFormFilter('ALL', this)">全部年級</button>
+        <button class="tab" onclick="setFormFilter('中一', this)">中一 (Form 1)</button>
+        <button class="tab" onclick="setFormFilter('中二', this)">中二 (Form 2)</button>
+        <button class="tab" onclick="setFormFilter('中三', this)">中三 (Form 3)</button>
+      </div>
+      <div class="toggles">
+        <label class="toggle-label">
+          <input type="checkbox" id="onlyIssuesToggle" onchange="renderCards()" />
+          只顯示有「欠佳 (Bad)」項目的班別
+        </label>
+        <label class="toggle-label">
+          <input type="checkbox" id="onlyCommentedToggle" onchange="renderCards()" />
+          只顯示已有 AI 評語的班別
+        </label>
+      </div>
+    </div>
+
+    <!-- Read-Only Class Grid -->
+    <div class="class-grid" id="classGrid"></div>
+  </div>
+</div>
+
+<script>
+  const ITEM_ORDER = ['垃圾', '白板筆', '行距', '擦白板', '教師枱整潔'];
+
+  let currentData = [];
+  let activeForm = 'ALL';
+  let scoreChartInstance = null;
+  let itemChartInstance = null;
+
+  async function initIndexPage() {
+    try {
+      const res = await fetch('/api/sessions');
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || '無法讀取場次列表');
+
+      const sel = document.getElementById('sessionSelect');
+      const sessions = data.sessions || [];
+      sel.innerHTML = sessions.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
+      if (sessions.length > 0) {
+        await loadSessionData(sessions[0]);
+      }
+    } catch (err) {
+      handleError(err);
+    }
+  }
+
+  async function loadSessionData(sessionName) {
+    const loader = document.getElementById('loadingState');
+    const content = document.getElementById('appContent');
+    loader.style.display = 'block';
+    content.style.display = 'none';
+
+    try {
+      const url = sessionName
+        ? `/api/records?session=${encodeURIComponent(sessionName)}`
+        : '/api/records';
+      const res = await fetch(url);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || '載入數據失敗');
+
+      currentData = data.records || [];
+      loader.style.display = 'none';
+      content.style.display = 'block';
+
+      renderKPIs();
+      renderCharts();
+      renderCards();
+    } catch (err) {
+      loader.textContent = '載入失敗：' + (err.message || err);
+    }
+  }
+
+  function exportCsv() {
+    const sessionName = document.getElementById('sessionSelect').value;
+    const url = sessionName
+      ? `/api/export?session=${encodeURIComponent(sessionName)}`
+      : '/api/export';
+    window.location.href = url;
+  }
+
+  function renderKPIs() {
+    if (!currentData.length) return;
+    const scores = currentData.map(r => r.totalScore).sort((a, b) => a - b);
+    const mean = (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(2);
+    const mid = Math.floor(scores.length / 2);
+    const median = scores.length % 2 !== 0
+      ? scores[mid].toFixed(1)
+      : ((scores[mid - 1] + scores[mid]) / 2).toFixed(1);
+
+    let totalItems = 0, goodTotal = 0, badTotal = 0;
+    currentData.forEach(r => {
+      totalItems += Object.keys(r.items).length;
+      goodTotal += r.goodCount;
+      badTotal += r.badCount;
+    });
+
+    const goodRate = totalItems ? ((goodTotal / totalItems) * 100).toFixed(1) : 0;
+    const alertClasses = currentData.filter(r => r.badCount >= 2).map(r => r.className);
+    const missingClasses = currentData.filter(r => !r.lastUsed).map(r => r.className);
+
+    document.getElementById('kpiMean').textContent = `${mean} 分`;
+    document.getElementById('kpiMedian').textContent = `中位數：${median} 分`;
+    document.getElementById('kpiGoodRate').textContent = `${goodRate}%`;
+    document.getElementById('kpiCounts').textContent = `良好 ${goodTotal} 項 / 欠佳 ${badTotal} 項`;
+    document.getElementById('kpiAlertCount').textContent = `${alertClasses.length} 班`;
+    document.getElementById('kpiAlertClasses').textContent = alertClasses.length ? alertClasses.join(', ') : '全部達標';
+    document.getElementById('kpiMissingDate').textContent = `${missingClasses.length} 班`;
+    document.getElementById('kpiMissingClasses').textContent = missingClasses.length ? missingClasses.join(', ') : '全部已填寫';
+  }
+
+  function renderCharts() {
+    if (typeof Chart === 'undefined') return;
+    const sorted = [...currentData].sort((a, b) => b.totalScore - a.totalScore);
+    const labels = sorted.map(r => r.className);
+    const values = sorted.map(r => r.totalScore);
+    const colors = values.map(v => v >= 13 ? '#16a34a' : (v >= 10 ? '#f59e0b' : '#dc2626'));
+
+    if (scoreChartInstance) scoreChartInstance.destroy();
+    scoreChartInstance = new Chart(document.getElementById('classScoreChart'), {
+      type: 'bar',
+      data: {
+        labels: labels,
+        datasets: [{
+          label: '總分 (滿分 15)',
+          data: values,
+          backgroundColor: colors,
+          borderRadius: 6
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: { y: { beginAtZero: true, max: 15 } }
+      }
+    });
+
+    const goodArr = ITEM_ORDER.map(item => currentData.filter(r => r.items[item] === 'Good').length);
+    const avgArr = ITEM_ORDER.map(item => currentData.filter(r => r.items[item] === 'Average').length);
+    const badArr = ITEM_ORDER.map(item => currentData.filter(r => r.items[item] === 'Bad').length);
+
+    if (itemChartInstance) itemChartInstance.destroy();
+    itemChartInstance = new Chart(document.getElementById('itemBreakdownChart'), {
+      type: 'bar',
+      data: {
+        labels: ITEM_ORDER,
+        datasets: [
+          { label: 'Good (良好)', data: goodArr, backgroundColor: '#16a34a' },
+          { label: 'Average (普通)', data: avgArr, backgroundColor: '#f59e0b' },
+          { label: 'Bad (欠佳)', data: badArr, backgroundColor: '#dc2626' }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true } }
+      }
+    });
+  }
+
+  function setFormFilter(form, btn) {
+    activeForm = form;
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    btn.classList.add('active');
+    renderCards();
+  }
+
+  function escapeHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function renderCards() {
+    const onlyIssues = document.getElementById('onlyIssuesToggle').checked;
+    const onlyCommented = document.getElementById('onlyCommentedToggle').checked;
+
+    const filtered = currentData.filter(r => {
+      if (activeForm !== 'ALL' && r.form !== activeForm) return false;
+      if (onlyIssues && r.badCount === 0) return false;
+      if (onlyCommented && !r.aiComment) return false;
+      return true;
+    });
+
+    const grid = document.getElementById('classGrid');
+    grid.innerHTML = filtered.map(r => {
+      const scoreClass = r.totalScore >= 13 ? 'score-high' : (r.totalScore >= 10 ? 'score-mid' : 'score-low');
+      const cardAlert = r.badCount >= 2 ? 'alert-border' : '';
+      const dateHtml = r.lastUsed
+        ? `<span>${escapeHtml(r.lastUsed)}</span>`
+        : `<span class="missing-date">未有紀錄</span>`;
+
+      const itemsHtml = ITEM_ORDER.map(item => {
+        const val = r.items[item] || 'Good';
+        return `
+          <div class="item-row">
+            <span>${item}</span>
+            <span class="badge badge-${val}">${val}</span>
+          </div>`;
+      }).join('');
+
+      const commentHtml = r.aiComment
+        ? `<div class="ai-comment-box">
+             <div class="ai-tag">🤖 AI 巡查評語</div>
+             <div>${escapeHtml(r.aiComment)}</div>
+           </div>`
+        : `<div class="ai-comment-empty">尚無 AI 巡查評語</div>`;
+
+      return `
+        <div class="class-card ${cardAlert}">
+          <div class="card-header">
+            <div>
+              <span class="class-title">${escapeHtml(r.className)}</span>
+              <span class="form-tag">${escapeHtml(r.form)}</span>
+            </div>
+            <span class="score-pill ${scoreClass}">${r.totalScore} / ${r.maxScore} 分</span>
+          </div>
+          <div class="meta-row">
+            <span>對上一次使用日誌：</span>
+            ${dateHtml}
+          </div>
+          <div class="item-list">${itemsHtml}</div>
+          ${commentHtml}
+        </div>
+      `;
+    }).join('');
+  }
+
+  function handleError(err) {
+    alert('發生錯誤：' + (err.message || err));
+  }
+
+  document.addEventListener('DOMContentLoaded', initIndexPage);
+</script>
+</body>
+          </html>
+  
